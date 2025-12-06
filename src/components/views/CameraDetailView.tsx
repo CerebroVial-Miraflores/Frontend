@@ -25,6 +25,17 @@ export const CameraDetailView = ({ cameraId, onBack }: CameraDetailViewProps) =>
 
     const [prediction, setPrediction] = React.useState<PredictionResult | null>(null);
     const [viewMode, setViewMode] = React.useState<'raw' | 'processed'>('processed');
+    const [quality, setQuality] = React.useState<'low' | 'medium' | 'high'>('high');
+
+    // Quality presets
+    const getQualityParams = (q: string) => {
+        switch (q) {
+            case 'low': return '&width=480&quality=50';
+            case 'high': return '&width=1280&quality=85';
+            case 'medium':
+            default: return '&width=640&quality=70';
+        }
+    };
 
     // cameraId comes as "CAM_001", so we use it directly.
     const formattedCameraId = cameraId;
@@ -101,9 +112,19 @@ export const CameraDetailView = ({ cameraId, onBack }: CameraDetailViewProps) =>
             cameraId === 'CAM_002' ? 'Av. Pardo / Av. Espinar' :
                 cameraId === 'CAM_003' ? 'Av. Arequipa / Av. Angamos' : 'Ovalo Gutiérrez',
         status: cameraId === 'CAM_001' ? 'critical' : cameraId === 'CAM_002' ? 'moderate' : 'good',
-        streamUrl: `http://localhost:8000/video/${formattedCameraId}?type=${viewMode}`,
+        streamUrl: `http://localhost:8000/video/${formattedCameraId}?type=${viewMode}${getQualityParams(quality)}`,
         metrics: metrics
     };
+
+    const [activeStreamUrl, setActiveStreamUrl] = React.useState('');
+
+    React.useEffect(() => {
+        // Force cleanup of MJPEG stream on unmount
+        setActiveStreamUrl(cameraData.streamUrl);
+        return () => {
+            setActiveStreamUrl('');
+        };
+    }, [cameraData.streamUrl]);
 
     const getCongestionStyles = (level: string) => {
         switch (level.toLowerCase()) {
@@ -150,26 +171,44 @@ export const CameraDetailView = ({ cameraId, onBack }: CameraDetailViewProps) =>
                     </div>
                 </div>
 
-                {/* View Mode Toggle */}
-                <div className="flex bg-slate-800 p-1 rounded-lg border border-slate-700">
-                    <button
-                        onClick={() => setViewMode('raw')}
-                        className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${viewMode === 'raw'
-                            ? 'bg-indigo-600 text-white shadow-lg'
-                            : 'text-slate-400 hover:text-white'
-                            }`}
-                    >
-                        Vista Original
-                    </button>
-                    <button
-                        onClick={() => setViewMode('processed')}
-                        className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${viewMode === 'processed'
-                            ? 'bg-indigo-600 text-white shadow-lg'
-                            : 'text-slate-400 hover:text-white'
-                            }`}
-                    >
-                        Vista Procesada
-                    </button>
+                <div className="flex gap-4">
+                    {/* Quality Selector */}
+                    <div className="flex bg-slate-800 p-1 rounded-lg border border-slate-700">
+                        {(['low', 'medium', 'high'] as const).map((q) => (
+                            <button
+                                key={q}
+                                onClick={() => setQuality(q)}
+                                className={`px-3 py-2 rounded-md text-xs font-medium uppercase transition-all ${quality === q
+                                    ? 'bg-emerald-600 text-white shadow-lg'
+                                    : 'text-slate-400 hover:text-white'
+                                    }`}
+                            >
+                                {q === 'low' ? 'Baja' : q === 'medium' ? 'Media' : 'Alta'}
+                            </button>
+                        ))}
+                    </div>
+
+                    {/* View Mode Toggle */}
+                    <div className="flex bg-slate-800 p-1 rounded-lg border border-slate-700">
+                        <button
+                            onClick={() => setViewMode('raw')}
+                            className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${viewMode === 'raw'
+                                ? 'bg-indigo-600 text-white shadow-lg'
+                                : 'text-slate-400 hover:text-white'
+                                }`}
+                        >
+                            Vista Original
+                        </button>
+                        <button
+                            onClick={() => setViewMode('processed')}
+                            className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${viewMode === 'processed'
+                                ? 'bg-indigo-600 text-white shadow-lg'
+                                : 'text-slate-400 hover:text-white'
+                                }`}
+                        >
+                            Vista Procesada
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -190,11 +229,21 @@ export const CameraDetailView = ({ cameraId, onBack }: CameraDetailViewProps) =>
                             </div>
 
                             {/* Stream Placeholder */}
-                            <img
-                                src={cameraData.streamUrl}
-                                alt="Camera Stream"
-                                className="w-full h-full object-cover opacity-80"
-                            />
+                            {activeStreamUrl ? (
+                                <img
+                                    src={activeStreamUrl}
+                                    alt="Camera Stream"
+                                    className="w-full h-full object-cover opacity-80"
+                                    onError={(e) => {
+                                        console.error("Stream loading error");
+                                        e.currentTarget.style.display = 'none';
+                                    }}
+                                />
+                            ) : (
+                                <div className="w-full h-full flex items-center justify-center bg-slate-900 text-slate-500">
+                                    <Activity className="animate-spin w-8 h-8" />
+                                </div>
+                            )}
 
                         </div>
 
@@ -317,6 +366,6 @@ export const CameraDetailView = ({ cameraId, onBack }: CameraDetailViewProps) =>
                     </Card>
                 </div>
             </div>
-        </div>
+        </div >
     );
 };
