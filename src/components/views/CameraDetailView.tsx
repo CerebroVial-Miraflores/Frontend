@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowLeft, Car, Activity, Zap, Users, AlertTriangle, Camera } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { Badge } from '../ui/Badge';
+import { predictionService, type PredictionResult } from '../../services/predictionService';
 
 interface CameraDetailViewProps {
     cameraId: string;
@@ -15,14 +16,49 @@ export const CameraDetailView = ({ cameraId, onBack }: CameraDetailViewProps) =>
         congestionLevel: 'Bajo',
         density: '0%',
         pedestrians: 0,
-        incidents: 0
+        incidents: 0,
+        fps: 0,
+        bitrate: 0,
+        latency: 0,
+        flowRate: 0 // Added flow rate potentially from backend or derived
     });
 
+    const [prediction, setPrediction] = React.useState<PredictionResult | null>(null);
     const [viewMode, setViewMode] = React.useState<'raw' | 'processed'>('processed');
 
     // cameraId comes as "CAM_001", so we use it directly.
-    // If it were a number, we would pad it. But now we enforce string.
     const formattedCameraId = cameraId;
+
+    // Fetch prediction periodically
+    React.useEffect(() => {
+        const fetchPrediction = async () => {
+            try {
+                // Parse density "50%" -> 50.0
+                const densityVal = parseFloat(metrics.density.replace('%', '')) || 0;
+
+                const result = await predictionService.predictTraffic({
+                    camera_id: formattedCameraId,
+                    total_vehicles: metrics.vehiclesPerHour, // Using this as proxy for now
+                    occupancy_rate: densityVal / 100, // Approx
+                    flow_rate_per_min: metrics.vehiclesPerHour / 60, // Estimate flow per min
+                    avg_speed: metrics.avgSpeed,
+                    avg_density: densityVal
+                });
+
+                setPrediction(result);
+            } catch (err) {
+                console.error("Prediction fetch failed", err);
+            }
+        };
+
+        // Call immediately then interval
+        if (metrics.vehiclesPerHour > 0 || metrics.avgSpeed > 0) {
+            fetchPrediction();
+        }
+
+        const interval = setInterval(fetchPrediction, 10000); // 10s
+        return () => clearInterval(interval);
+    }, [metrics.vehiclesPerHour, metrics.avgSpeed, metrics.density, formattedCameraId]);
 
     React.useEffect(() => {
         // Connect to SSE stream
@@ -30,16 +66,20 @@ export const CameraDetailView = ({ cameraId, onBack }: CameraDetailViewProps) =>
 
         eventSource.addEventListener('analysis', (event) => {
             try {
-                console.log("SSE Message received:", event.data);
+                // console.log("SSE Message received:", event.data);
                 const data = JSON.parse(event.data);
-                console.log("Parsed SSE Data:", data);
+                // console.log("Parsed SSE Data:", data);
                 setMetrics({
                     vehiclesPerHour: data.total_vehicles || 0,
                     avgSpeed: data.avg_speed || 0,
                     congestionLevel: data.congestion_level || 'Bajo',
                     density: data.density || '0%',
                     pedestrians: data.pedestrians || 0,
-                    incidents: data.incidents || 0
+                    incidents: data.incidents || 0,
+                    fps: data.system?.fps || 0,
+                    bitrate: data.system?.bitrate_mbps || 0,
+                    latency: data.system?.latency_ms || 0,
+                    flowRate: data.flow_rate_per_min || 0
                 });
             } catch (e) {
                 console.error("Error parsing SSE data", e);
@@ -68,10 +108,13 @@ export const CameraDetailView = ({ cameraId, onBack }: CameraDetailViewProps) =>
     const getCongestionStyles = (level: string) => {
         switch (level.toLowerCase()) {
             case 'alto':
+            case 'heavy':
                 return { width: '100%', color: 'bg-red-500', text: 'text-red-400' };
             case 'moderado':
+            case 'high':
                 return { width: '66%', color: 'bg-amber-500', text: 'text-amber-400' };
             case 'bajo':
+            case 'normal':
             default:
                 return { width: '33%', color: 'bg-emerald-500', text: 'text-emerald-400' };
         }
@@ -157,9 +200,9 @@ export const CameraDetailView = ({ cameraId, onBack }: CameraDetailViewProps) =>
 
                         <div className="p-4 bg-slate-900 border-t border-slate-800 flex justify-between items-center">
                             <div className="flex gap-4 text-sm text-slate-400">
-                                <span>FPS: <span className="text-emerald-400 font-mono">24</span></span>
-                                <span>Bitrate: <span className="text-emerald-400 font-mono">4.5 Mbps</span></span>
-                                <span>Latency: <span className="text-emerald-400 font-mono">120ms</span></span>
+                                <span>FPS: <span className="text-emerald-400 font-mono">{cameraData.metrics.fps}</span></span>
+                                <span>Bitrate: <span className="text-emerald-400 font-mono">{cameraData.metrics.bitrate} Mbps</span></span>
+                                <span>Latency: <span className="text-emerald-400 font-mono">{cameraData.metrics.latency}ms</span></span>
                             </div>
                             <div className="flex gap-2">
                                 <button className="px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white text-xs rounded transition-colors">
@@ -172,15 +215,35 @@ export const CameraDetailView = ({ cameraId, onBack }: CameraDetailViewProps) =>
                         </div>
                     </Card>
 
-                    {/* AI Insights */}
-                    <Card className="bg-gradient-to-r from-indigo-900/20 to-slate-800/40 border-indigo-500/20">
-                        <h3 className="text-sm font-bold text-indigo-400 mb-3 flex items-center gap-2">
+                    {/* AI Insights - REAL DATA */}
+                    <Card className={`bg-gradient-to-r ${prediction?.alert ? 'from-red-900/30 to-slate-800/40 border-red-500/30' : 'from-indigo-900/20 to-slate-800/40 border-indigo-500/20'}`}>
+                        <h3 className={`text-sm font-bold ${prediction?.alert ? 'text-red-400' : 'text-indigo-400'} mb-3 flex items-center gap-2`}>
                             <Zap size={16} /> Insights de IA (CerebroVial)
+                            {prediction?.alert && <span className="text-xs bg-red-500 text-white px-2 py-0.5 rounded-full animate-pulse">ALERTA</span>}
                         </h3>
-                        <p className="text-slate-300 text-sm leading-relaxed">
-                            Se detecta un incremento del <span className="text-amber-400 font-bold">15%</span> en la densidad vehicular respecto al promedio histórico de los martes a esta hora.
-                            El modelo predictivo sugiere ajustar el semáforo en <span className="text-emerald-400 font-bold">Av. Larco</span> para dar 10s adicionales de luz verde y descongestionar el flujo hacia el sur.
-                        </p>
+                        {prediction ? (
+                            <div className="text-slate-300 text-sm leading-relaxed space-y-2">
+                                <p>{prediction.message}</p>
+                                <div className="grid grid-cols-3 gap-2 mt-2 text-center text-xs">
+                                    <div className="bg-slate-800 p-2 rounded">
+                                        <div className="text-slate-400">Ahora</div>
+                                        <div className="font-bold text-white">{prediction.data.current_congestion_level}</div>
+                                    </div>
+                                    <div className="bg-slate-800 p-2 rounded relative overflow-hidden">
+                                        <div className="text-slate-400">+15 min</div>
+                                        <div className={`font-bold ${prediction.data.predicted_congestion_15min === 'Heavy' ? 'text-red-400' : 'text-white'}`}>
+                                            {prediction.data.predicted_congestion_15min}
+                                        </div>
+                                    </div>
+                                    <div className="bg-slate-800 p-2 rounded">
+                                        <div className="text-slate-400">+30 min</div>
+                                        <div className="font-bold text-white">{prediction.data.predicted_congestion_30min}</div>
+                                    </div>
+                                </div>
+                            </div>
+                        ) : (
+                            <p className="text-slate-400 text-sm italic">Analizando patrones de tráfico para generar predicciones...</p>
+                        )}
                     </Card>
                 </div>
 
