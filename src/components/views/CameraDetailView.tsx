@@ -204,7 +204,7 @@ export const CameraDetailView: React.FC<CameraDetailViewProps> = ({ cameraId, on
                 </div>
             </div>
 
-            <div className="flex-1 overflow-hidden p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="flex-1 overflow-y-auto p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
 
                 {/* Left Panel: Stream or Chart */}
                 <div className="lg:col-span-2 flex flex-col gap-6">
@@ -267,7 +267,7 @@ export const CameraDetailView: React.FC<CameraDetailViewProps> = ({ cameraId, on
                         <h3 className="font-bold text-white mb-4 text-sm">Métricas en Tiempo Real</h3>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="p-3 bg-slate-900/50 rounded border border-slate-800">
-                                <div className="text-slate-400 text-xs mb-1 flex items-center gap-1"><Car size={12} /> Vehículos/h</div>
+                                <div className="text-slate-400 text-xs mb-1 flex items-center gap-1"><Car size={12} /> Vehículos detectados</div>
                                 <div className="text-xl font-bold text-white">{Math.round(metrics.vehiclesPerHour)}</div>
                             </div>
                             <div className="p-3 bg-slate-900/50 rounded border border-slate-800">
