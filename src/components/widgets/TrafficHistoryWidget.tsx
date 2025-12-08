@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Clock } from 'lucide-react';
 import {
     ComposedChart,
     Line,
@@ -18,6 +19,10 @@ interface HistoricalDataPoint {
     is_prediction: boolean;
     type?: string;
     congestion_score?: number; // 0, 1, 2 for chart
+    vehicles_real?: number | null;
+    vehicles_pred?: number | null;
+    congestion_real?: number | null;
+    congestion_pred?: number | null;
 }
 
 interface HistoryResponse {
@@ -47,12 +52,13 @@ const getCongestionScore = (level: string): number => {
 export const TrafficHistoryWidget: React.FC<TrafficHistoryWidgetProps> = ({ cameraId }) => {
     const [historyData, setHistoryData] = useState<HistoricalDataPoint[]>([]);
     const [loadingHistory, setLoadingHistory] = useState(false);
+    const [interval, setInterval] = useState<number>(5);
 
     useEffect(() => {
         const fetchHistory = async () => {
             setLoadingHistory(true);
             try {
-                const response = await fetch(`http://localhost:8001/predictions/history/${cameraId}`);
+                const response = await fetch(`http://localhost:8001/predictions/history/${cameraId}?interval=${interval}`);
                 if (!response.ok) throw new Error('Failed to fetch history');
 
                 const data: HistoryResponse = await response.json();
@@ -74,7 +80,8 @@ export const TrafficHistoryWidget: React.FC<TrafficHistoryWidgetProps> = ({ came
                 // To achieve ~75% history vs 25% prediction (3 points), we need roughly 9 history points.
                 // Let's keep the last 12 points of history to be safe and give a bit more context (80%).
                 // If we want exactly 3/4 (75%), we need 9 real points vs 3 pred points (9/12 = 0.75).
-                const slicedHistory = chartData.slice(-10);
+                // Use all data from backend (now it's 30 mins aggregated)
+                const slicedHistory = [...chartData];
 
                 // Add prediction points
                 if (data.prediction) {
@@ -87,7 +94,10 @@ export const TrafficHistoryWidget: React.FC<TrafficHistoryWidgetProps> = ({ came
                     const v45 = p.predicted_vehicles_45min ?? Math.max(0, v30 + (p.predicted_congestion_45min === 'Heavy' ? 20 : -5));
 
                     const now = new Date();
-                    // Helper to format future time roughly (just for display)
+                    // Helper to format future time based on interval roughly
+                    // Actually, predictions are always 15/30/45 min ahead from "Now" regardless of interval?
+                    // The backend predictions are fixed 15/30/45. 
+                    // Let's keep them as is for now.
                     const formatFuture = (min: number) => {
                         const t = new Date(now.getTime() + min * 60000);
                         return t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -118,7 +128,34 @@ export const TrafficHistoryWidget: React.FC<TrafficHistoryWidgetProps> = ({ came
                         type: 'pred'
                     });
                 }
-                setHistoryData(slicedHistory);
+
+                // Process for Visual Continuity (Real vs Pred split)
+                // We want the lines to connect, so the last "Real" point must also be the first "Pred" point visually.
+                // Find the index of the last real point.
+                let lastRealIndex = -1;
+
+                // Find index of last non-prediction data point
+                for (let i = slicedHistory.length - 1; i >= 0; i--) {
+                    if (!slicedHistory[i].is_prediction) {
+                        lastRealIndex = i;
+                        break;
+                    }
+                }
+
+                const processedData = slicedHistory.map((item, index) => {
+                    const isReal = index <= lastRealIndex;
+                    const isPred = index >= lastRealIndex; // Overlap at the split point for continuity
+
+                    return {
+                        ...item,
+                        vehicles_real: isReal ? item.total_vehicles : null,
+                        vehicles_pred: isPred ? item.total_vehicles : null,
+                        congestion_real: isReal ? item.congestion_score : null,
+                        congestion_pred: isPred ? item.congestion_score : null,
+                    };
+                });
+
+                setHistoryData(processedData);
             } catch (err) {
                 console.error("Failed to fetch history", err);
             } finally {
@@ -127,7 +164,9 @@ export const TrafficHistoryWidget: React.FC<TrafficHistoryWidgetProps> = ({ came
         };
 
         fetchHistory();
-    }, [cameraId]);
+        const intervalId = window.setInterval(fetchHistory, 60000);
+        return () => window.clearInterval(intervalId);
+    }, [cameraId, interval]);
 
     // Calculate index for "Now" line (last non-prediction point)
     // Avoid findLastIndex for compatibility
@@ -141,7 +180,26 @@ export const TrafficHistoryWidget: React.FC<TrafficHistoryWidgetProps> = ({ came
 
     return (
         <div className="w-full h-full p-6 bg-[#0A0A0A] flex flex-col">
-            <h3 className="text-xl font-bold text-white mb-2">Tendencia de Tráfico y Predicción</h3>
+            <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                    <Clock className="w-5 h-5 text-blue-400" />
+                    <h3 className="text-lg font-semibold text-white">Historial y Predicción</h3>
+                </div>
+                <div className="flex items-center gap-2">
+                    <span className="text-xs text-slate-400">Intervalo:</span>
+                    <select
+                        value={interval}
+                        onChange={(e) => setInterval(Number(e.target.value))}
+                        className="bg-slate-800 text-white text-xs border border-slate-700 rounded px-2 py-1 outline-none focus:border-blue-500"
+                    >
+                        <option value={1}>1 min</option>
+                        <option value={2}>2 min</option>
+                        <option value={5}>5 min</option>
+                        <option value={10}>10 min</option>
+                        <option value={15}>15 min</option>
+                    </select>
+                </div>
+            </div>
             <p className="text-gray-400 mb-6 text-sm">
                 <span className="text-blue-400 font-bold">—— Vehículos</span> vs
                 <span className="text-amber-400 font-bold ml-2">-- Congestión</span>
@@ -192,7 +250,59 @@ export const TrafficHistoryWidget: React.FC<TrafficHistoryWidgetProps> = ({ came
                                 labelStyle={{ color: '#888' }}
                             />
 
-                            {/* Reference Line for "NOW" */}
+                            {/* Vehicles Area - Real Data */}
+                            <Area
+                                yAxisId="left"
+                                type="monotone"
+                                dataKey="vehicles_real"
+                                stroke="#3B82F6"
+                                fillOpacity={1}
+                                fill="url(#colorReal)"
+                                strokeWidth={3}
+                                name="Vehículos (Histórico)"
+                                connectNulls={true}
+                            />
+
+                            {/* Vehicles Area - Prediction Data */}
+                            <Area
+                                yAxisId="left"
+                                type="monotone"
+                                dataKey="vehicles_pred"
+                                stroke="#60A5FA"
+                                strokeDasharray="5 5"
+                                fillOpacity={0.3}
+                                fill="url(#colorReal)"
+                                strokeWidth={3}
+                                name="Vehículos (Predicción)"
+                                connectNulls={true}
+                            />
+
+                            {/* Congestion Line - Real Data */}
+                            <Line
+                                yAxisId="right"
+                                type="stepAfter"
+                                dataKey="congestion_real"
+                                stroke="#F59E0B"
+                                strokeWidth={2}
+                                dot={false}
+                                name="Congestión (Histórico)"
+                                connectNulls={true}
+                            />
+
+                            {/* Congestion Line - Prediction Data */}
+                            <Line
+                                yAxisId="right"
+                                type="stepAfter"
+                                dataKey="congestion_pred"
+                                stroke="#FCD34D"
+                                strokeDasharray="4 4"
+                                strokeWidth={2}
+                                dot={false}
+                                name="Congestión (Predicción)"
+                                connectNulls={true}
+                            />
+
+                            {/* Reference Line for "NOW" - Rendered last to be on top */}
                             {splitPoint && (
                                 <ReferenceLine
                                     x={splitPoint}
@@ -201,29 +311,6 @@ export const TrafficHistoryWidget: React.FC<TrafficHistoryWidgetProps> = ({ came
                                     label={{ position: 'top', value: 'AHORA', fill: '#fff', fontSize: 10 }}
                                 />
                             )}
-
-                            {/* Vehicles Area */}
-                            <Area
-                                yAxisId="left"
-                                type="monotone"
-                                dataKey="total_vehicles"
-                                stroke="#3B82F6"
-                                fillOpacity={1}
-                                fill="url(#colorReal)"
-                                strokeWidth={3}
-                                name="Vehículos"
-                            />
-
-                            {/* Congestion Line */}
-                            <Line
-                                yAxisId="right"
-                                type="stepAfter"
-                                dataKey="congestion_score"
-                                stroke="#F59E0B"
-                                strokeWidth={2}
-                                dot={false}
-                                name="Congestión"
-                            />
                         </ComposedChart>
                     </ResponsiveContainer>
                 </div>
