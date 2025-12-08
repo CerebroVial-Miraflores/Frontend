@@ -93,18 +93,9 @@ export const TrafficHistoryWidget: React.FC<TrafficHistoryWidgetProps> = ({ came
                     const v30 = p.predicted_vehicles_30min ?? Math.max(0, v15 + (p.predicted_congestion_30min === 'Heavy' ? 20 : -5));
                     const v45 = p.predicted_vehicles_45min ?? Math.max(0, v30 + (p.predicted_congestion_45min === 'Heavy' ? 20 : -5));
 
-                    const now = new Date();
-                    // Helper to format future time based on interval roughly
-                    // Actually, predictions are always 15/30/45 min ahead from "Now" regardless of interval?
-                    // The backend predictions are fixed 15/30/45. 
-                    // Let's keep them as is for now.
-                    const formatFuture = (min: number) => {
-                        const t = new Date(now.getTime() + min * 60000);
-                        return t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                    };
 
                     slicedHistory.push({
-                        timestamp: formatFuture(15),
+                        timestamp: '+15',
                         total_vehicles: v15,
                         congestion_level: p.predicted_congestion_15min,
                         congestion_score: getCongestionScore(p.predicted_congestion_15min),
@@ -112,7 +103,7 @@ export const TrafficHistoryWidget: React.FC<TrafficHistoryWidgetProps> = ({ came
                         type: 'pred'
                     });
                     slicedHistory.push({
-                        timestamp: formatFuture(30),
+                        timestamp: '+30',
                         total_vehicles: v30,
                         congestion_level: p.predicted_congestion_30min,
                         congestion_score: getCongestionScore(p.predicted_congestion_30min),
@@ -120,7 +111,7 @@ export const TrafficHistoryWidget: React.FC<TrafficHistoryWidgetProps> = ({ came
                         type: 'pred'
                     });
                     slicedHistory.push({
-                        timestamp: formatFuture(45),
+                        timestamp: '+45',
                         total_vehicles: v45,
                         congestion_level: p.predicted_congestion_45min,
                         congestion_score: getCongestionScore(p.predicted_congestion_45min),
