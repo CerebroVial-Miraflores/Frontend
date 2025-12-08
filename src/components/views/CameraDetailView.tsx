@@ -204,7 +204,7 @@ export const CameraDetailView: React.FC<CameraDetailViewProps> = ({ cameraId, on
                 </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto no-scrollbar p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="flex-1 overflow-y-auto p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
 
                 {/* Left Panel: Stream or Chart */}
                 <div className="lg:col-span-2 flex flex-col gap-6">
