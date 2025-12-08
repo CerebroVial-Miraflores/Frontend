@@ -230,7 +230,7 @@ export const DashboardView = ({ onSelectCamera }: { onSelectCamera: (id: string)
                             Cámaras Activas
                         </h3>
                     </div>
-                    <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar">
+                    <div className="flex-1 overflow-y-auto p-4 space-y-3 no-scrollbar">
                         {intersections.map((cam) => (
                             <div key={cam.id}
                                 onClick={() => handleCameraSelect(cam.id)}
