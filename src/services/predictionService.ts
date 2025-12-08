@@ -24,7 +24,7 @@ export interface PredictionResult {
     message: string;
 }
 
-const API_URL = 'http://localhost:8001/api/prediction';
+const API_URL = 'http://localhost:8001/predictions';
 
 export const predictionService = {
     /**
