@@ -38,6 +38,13 @@ export const DashboardView = ({ onSelectCamera }: { onSelectCamera: (id: string)
     const [mapZoom, setMapZoom] = useState(14);
     const [viewMode, setViewMode] = useState<'leaflet' | 'waze'>('leaflet');
 
+    // Reset state on mount to ensure fresh start
+    React.useEffect(() => {
+        return () => {
+            setViewMode('leaflet');
+        };
+    }, []);
+
     const handleCameraSelect = (id: string) => {
         const camera = intersections.find(c => c.id === id);
         if (camera) {
